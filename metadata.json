@@ -1,0 +1,6 @@
+{
+  "name": "Rang Arrow",
+  "description": "Colorful offline arrow-sliding puzzle game with Classic, Time Rush, and Zen modes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
