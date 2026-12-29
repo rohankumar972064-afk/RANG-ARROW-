@@ -192,9 +192,8 @@
     const row = $("game-hearts-row");
     const pill = $("game-level-pill");
     if (mode === "classic") {
-      const shapeTag = currentLevel && currentLevel.shape
-        ? ` · ${currentLevel.shape.toUpperCase()}`
-        : "";
+      const meta = currentLevel && currentLevel.shape && CFG.SHAPE_META && CFG.SHAPE_META[currentLevel.shape];
+      const shapeTag = meta ? ` · ${meta.badge} ${meta.label}` : "";
       pill.textContent = `LVL ${currentLevelNum}${shapeTag}`;
       let html = "";
       for (let i = 0; i < CFG.MAX_HEARTS; i++) {
@@ -202,11 +201,15 @@
       }
       row.innerHTML = html;
     } else if (mode === "rush") {
-      pill.textContent = `RUSH · LVL ${rushBoardsCleared + 1}`;
+      const meta = currentLevel && currentLevel.shape && CFG.SHAPE_META && CFG.SHAPE_META[currentLevel.shape];
+      const shapeTag = meta ? ` · ${meta.badge}` : "";
+      pill.textContent = `RUSH · LVL ${rushBoardsCleared + 1}${shapeTag}`;
       const urgent = rushSecondsLeft <= 10 ? " urgent" : "";
       row.innerHTML = `<span class="timer-badge${urgent}">⏱ ${rushSecondsLeft}s</span>`;
     } else {
-      pill.textContent = `ZEN · #${currentLevelNum}`;
+      const meta = currentLevel && currentLevel.shape && CFG.SHAPE_META && CFG.SHAPE_META[currentLevel.shape];
+      const shapeTag = meta ? ` · ${meta.badge} ${meta.label}` : "";
+      pill.textContent = `ZEN · #${currentLevelNum}${shapeTag}`;
       row.innerHTML = `<span class="timer-badge" style="color:#b9ffea">∞ Relax Mode</span>`;
     }
   }
@@ -632,9 +635,10 @@
       const unlocked = i <= save.unlockedLevel;
       const isCurrent = i === save.unlockedLevel;
       const stars = save.levelStars[String(i)] || 0;
-      const isShaped = i % 10 === 0;
-      const shapeName = isShaped ? CFG.SHAPES[(Math.floor(i / 10) - 1) % CFG.SHAPES.length] : "";
-      const shapeBadge = shapeName === "heart" ? "♥" : shapeName === "star" ? "★" : shapeName === "diamond" ? "◆" : "";
+      const shapeName = Levels.getLevelShape(i);
+      const isShaped = Boolean(shapeName);
+      const meta = isShaped && CFG.SHAPE_META && CFG.SHAPE_META[shapeName];
+      const shapeBadge = meta ? meta.badge : "";
       const cls = `map-node ${unlocked ? "unlocked" : "locked"}${isCurrent ? " current" : ""}${isShaped ? " shaped" : ""}`;
       const starsHtml = unlocked
         ? `<div class="map-stars">${[0, 1, 2].map((s) => `<span class="${s < stars ? "map-star-on" : "map-star-off"}">★</span>`).join("")}</div>`

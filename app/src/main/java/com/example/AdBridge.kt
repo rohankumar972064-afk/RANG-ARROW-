@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -15,6 +17,7 @@ import com.unity3d.ads.IUnityAdsLoadListener
 import com.unity3d.ads.IUnityAdsShowListener
 import com.unity3d.ads.UnityAds
 import com.unity3d.ads.UnityAdsShowOptions
+import com.unity3d.services.banners.BannerErrorCode
 import com.unity3d.services.banners.BannerErrorInfo
 import com.unity3d.services.banners.BannerView
 import com.unity3d.services.banners.UnityBannerSize
@@ -71,7 +74,21 @@ class AdBridgeController(
     private var rewardedLoading: Boolean = false
     private var bannerView: BannerView? = null
 
+    private val retryHandler = Handler(Looper.getMainLooper())
+    private var bannerRetryAttempt: Int = 0
+    private var interstitialRetryAttempt: Int = 0
+    private var rewardedRetryAttempt: Int = 0
+    private val maxRetryAttempts: Int = 3
+    private val retryDelaysMs = longArrayOf(15_000L, 30_000L, 60_000L)
+
     private var callbackResolver: ((String, Boolean) -> Unit)? = null
+
+    private fun scheduleRetry(attempt: Int, block: () -> Unit): Boolean {
+        if (attempt >= maxRetryAttempts || !initialized || activityRef?.get() == null) return false
+        val delayMs = retryDelaysMs[attempt.coerceIn(0, retryDelaysMs.lastIndex)]
+        retryHandler.postDelayed(block, delayMs)
+        return true
+    }
 
     fun setCallbackResolver(resolver: (String, Boolean) -> Unit) {
         callbackResolver = resolver
@@ -131,6 +148,7 @@ class AdBridgeController(
             override fun onUnityAdsAdLoaded(placementId: String?) {
                 interstitialLoading = false
                 interstitialLoaded = true
+                interstitialRetryAttempt = 0
                 Log.d(tag, "Interstitial loaded: $placementId")
             }
 
@@ -141,7 +159,14 @@ class AdBridgeController(
             ) {
                 interstitialLoading = false
                 interstitialLoaded = false
+                if (error == UnityAds.UnityAdsLoadError.NO_FILL) {
+                    Log.i(tag, "Interstitial NO_FILL ($placementId): waiting for next show request.")
+                    return
+                }
                 Log.w(tag, "Interstitial load failed ($placementId): [$error] $message")
+                if (scheduleRetry(interstitialRetryAttempt) { loadInterstitial() }) {
+                    interstitialRetryAttempt += 1
+                }
             }
         })
     }
@@ -153,6 +178,7 @@ class AdBridgeController(
             override fun onUnityAdsAdLoaded(placementId: String?) {
                 rewardedLoading = false
                 rewardedLoaded = true
+                rewardedRetryAttempt = 0
                 Log.d(tag, "Rewarded loaded: $placementId")
             }
 
@@ -163,7 +189,14 @@ class AdBridgeController(
             ) {
                 rewardedLoading = false
                 rewardedLoaded = false
+                if (error == UnityAds.UnityAdsLoadError.NO_FILL) {
+                    Log.i(tag, "Rewarded NO_FILL ($placementId): waiting for next show request.")
+                    return
+                }
                 Log.w(tag, "Rewarded load failed ($placementId): [$error] $message")
+                if (scheduleRetry(rewardedRetryAttempt) { loadRewarded() }) {
+                    rewardedRetryAttempt += 1
+                }
             }
         })
     }
@@ -188,6 +221,7 @@ class AdBridgeController(
         val view = BannerView(activity, bannerPlacement, UnityBannerSize(320, 50))
         view.listener = object : BannerView.IListener {
             override fun onBannerLoaded(bannerAdView: BannerView?) {
+                bannerRetryAttempt = 0
                 Log.d(tag, "Banner loaded: ${bannerAdView?.placementId}")
                 _overlayState.value = _overlayState.value.copy(
                     bannerLoaded = true,
@@ -203,9 +237,16 @@ class AdBridgeController(
             }
 
             override fun onBannerFailedToLoad(bannerAdView: BannerView?, errorInfo: BannerErrorInfo?) {
-                Log.w(tag, "Banner load failed: ${errorInfo?.errorMessage}")
                 _overlayState.value = _overlayState.value.copy(bannerLoaded = false)
                 onDispatchBannerHeight(0)
+                if (errorInfo?.errorCode == BannerErrorCode.NO_FILL) {
+                    Log.i(tag, "Banner NO_FILL (${bannerAdView?.placementId}): skipping repeated retry.")
+                    return
+                }
+                Log.w(tag, "Banner load failed: ${errorInfo?.errorMessage}")
+                if (bannerRequested && scheduleRetry(bannerRetryAttempt) { bannerView?.load() }) {
+                    bannerRetryAttempt += 1
+                }
             }
 
             override fun onBannerClick(bannerAdView: BannerView?) {}
@@ -336,6 +377,7 @@ class AdBridgeController(
     }
 
     fun destroy() {
+        retryHandler.removeCallbacksAndMessages(null)
         try {
             bannerView?.destroy()
         } catch (_: Exception) {

@@ -50,62 +50,142 @@
     return CFG.DIFFICULTY[CFG.DIFFICULTY.length - 1];
   }
 
-  // Shaped board mask generator: heart, star, diamond
+  // Shaped board mask generator: 12 crisp, recognizable silhouettes
   function buildMask(cols, rows, shape) {
     const mask = [];
     for (let y = 0; y < rows; y++) {
-      const row = new Array(cols).fill(true);
-      mask.push(row);
+      mask.push(new Array(cols).fill(true));
     }
     if (!shape) return mask;
 
     const cx = (cols - 1) / 2;
     const cy = (rows - 1) / 2;
-    const rx = Math.max(1, cols / 2 - 0.15);
-    const ry = Math.max(1, rows / 2 - 0.15);
+    const rx = Math.max(1, cols / 2 - 0.12);
+    const ry = Math.max(1, rows / 2 - 0.12);
+    // Use uniform aspect ratio scale for symmetric shapes like heart, star, flower, circle
+    const scale = Math.max(1, Math.min(cols, rows) / 2 - 0.15);
 
     for (let y = 0; y < rows; y++) {
       for (let x = 0; x < cols; x++) {
+        // nx, ny in [-1..1] stretched to fit board
         const nx = (x - cx) / rx;
         const ny = (y - cy) / ry;
+        // ux, uy preserve true aspect ratio
+        const ux = (x - cx) / scale;
+        const uy = (y - cy) / scale;
+        const ax = Math.abs(nx);
 
+        let inside = true;
         if (shape === "diamond") {
-          mask[y][x] = Math.abs(nx) + Math.abs(ny) <= 1.06;
+          inside = ax + Math.abs(ny) <= 1.08;
         } else if (shape === "heart") {
-          // Shift slightly upward so heart looks balanced on portrait grid
-          const hx = nx * 1.18;
-          const hy = -(ny - 0.08) * 1.24;
+          // Bold classic plump heart silhouette
+          const hx = nx * 1.16;
+          const hy = -(ny - 0.06) * 1.24;
           const eq = Math.pow(hx * hx + hy * hy - 1, 3) - hx * hx * Math.pow(hy, 3);
-          mask[y][x] = eq <= 0.18;
+          inside = eq <= 0.22;
         } else if (shape === "star") {
-          // 5-point star polar equation
+          // 5-point bold star
           const angle = Math.atan2(ny, nx) + Math.PI / 2;
           const r = Math.hypot(nx, ny);
           const sector = ((angle % ((2 * Math.PI) / 5)) + (2 * Math.PI) / 5) % ((2 * Math.PI) / 5);
-          const distFromTip = Math.abs(sector - Math.PI / 5) / (Math.PI / 5); // 0 inner, 1 tip
-          const boundary = 0.56 + 0.52 * Math.pow(distFromTip, 1.35);
-          mask[y][x] = r <= boundary;
+          const tip = Math.abs(sector - Math.PI / 5) / (Math.PI / 5);
+          const boundary = 0.56 + 0.54 * Math.pow(tip, 1.25);
+          inside = r <= boundary;
+        } else if (shape === "circle") {
+          inside = nx * nx + ny * ny <= 1.02;
+        } else if (shape === "butterfly") {
+          // Symmetrical top + bottom wings with clear outer pinch between upper and lower wings
+          const topWing = Math.pow((ax - 0.58) / 0.44, 2) + Math.pow((ny + 0.44) / 0.44, 2) <= 1.0;
+          const botWing = Math.pow((ax - 0.50) / 0.38, 2) + Math.pow((ny - 0.46) / 0.38, 2) <= 1.0;
+          const body = ax <= 0.22 && ny >= -0.78 && ny <= 0.80;
+          inside = topWing || botWing || body;
+        } else if (shape === "crown") {
+          // Solid royal crown base + 3 bold peaks (left, center, right)
+          const base = ax <= 0.96 && ny >= 0.14 && ny <= 0.92;
+          const centerPeak = ax <= 0.36 * (1 - (ny - 0.2) / -1.12) + 0.08 && ny >= -0.92 && ny <= 0.28;
+          const sidePeak = ax >= 0.42 && ax <= 0.96 && ny >= -0.62 + (0.94 - ax) * 1.45 && ny <= 0.32;
+          inside = base || centerPeak || sidePeak;
+        } else if (shape === "flower") {
+          // 5 plump blooming petals + generous center
+          const angle = Math.atan2(ny, nx) - Math.PI / 2;
+          const r = Math.hypot(nx, ny);
+          const petal = 0.78 + 0.26 * Math.cos(5 * angle);
+          inside = r <= petal;
+        } else if (shape === "house") {
+          // Bold triangular pitched roof + cozy square house walls
+          const roof = ny <= 0.04 && ny >= -0.96 && ax <= 1.08 * ((ny + 0.98) / 1.02) + 0.06;
+          const walls = ny >= -0.02 && ny <= 0.94 && ax <= 0.78;
+          inside = roof || walls;
+        } else if (shape === "tree") {
+          // 2-tier pine/evergreen tree + sturdy trunk
+          const topTier = ny >= -0.96 && ny <= -0.05 && ax <= 0.82 * ((ny + 0.98) / 0.96) + 0.08;
+          const botTier = ny >= -0.25 && ny <= 0.56 && ax <= 1.04 * ((ny + 0.32) / 0.92) + 0.06;
+          const trunk = ny >= 0.52 && ny <= 0.96 && ax <= 0.28;
+          inside = topTier || botTier || trunk;
+        } else if (shape === "moon") {
+          // Thick crescent moon facing right
+          const outer = nx * nx + ny * ny <= 1.04;
+          const bite = Math.pow(nx - 0.54, 2) + Math.pow(ny + 0.06, 2) <= 0.52;
+          inside = outer && !bite;
+        } else if (shape === "plus") {
+          // Bold rounded medical/arcade plus cross
+          const horiz = ax <= 0.98 && Math.abs(ny) <= 0.42;
+          const vert = ax <= 0.44 && Math.abs(ny) <= 0.96;
+          inside = horiz || vert;
+        } else if (shape === "cat") {
+          // Cute round cat head + two pointed ears
+          const head = Math.pow(nx / 0.94, 2) + Math.pow((ny - 0.2) / 0.76, 2) <= 1.0;
+          const earH = (ny + 0.96) / 0.82;
+          const leftEar = ny <= -0.14 && ny >= -0.96 && nx <= -0.18 && nx >= -0.94 &&
+            Math.abs(nx + 0.58) <= 0.44 * earH + 0.05;
+          const rightEar = ny <= -0.14 && ny >= -0.96 && nx >= 0.18 && nx <= 0.94 &&
+            Math.abs(nx - 0.58) <= 0.44 * earH + 0.05;
+          inside = head || leftEar || rightEar;
+        } else {
+          inside = Math.hypot(ux, uy) <= 1.1;
         }
+        mask[y][x] = inside;
       }
     }
 
-    // Safety: ensure generous active cell count
+    // Safety fallback only if a tiny grid leaves too few cells
     let count = 0;
     for (let y = 0; y < rows; y++) {
       for (let x = 0; x < cols; x++) {
         if (mask[y][x]) count++;
       }
     }
-    if (count < Math.floor(cols * rows * 0.45)) {
+    if (count < 16) {
       for (let y = 0; y < rows; y++) {
         for (let x = 0; x < cols; x++) {
-          if (Math.abs((x - cx) / rx) + Math.abs((y - cy) / ry) <= 1.25) {
+          if (Math.abs((x - cx) / rx) + Math.abs((y - cy) / ry) <= 1.2) {
             mask[y][x] = true;
           }
         }
       }
     }
     return mask;
+  }
+
+  // Deterministic schedule: Level 1 classic tutorial, Level 2+ rich shapes!
+  function getLevelShape(levelNumber) {
+    const n = Math.max(1, Math.floor(levelNumber || 1));
+    if (n === 1) return null; // Clean classic rectangle tutorial
+    // Showcase favorite shapes right away:
+    if (n === 2) return "heart";
+    if (n === 3) return "star";
+    if (n === 4) return "diamond";
+    if (n === 5) return "crown";
+    if (n === 6) return "butterfly";
+    if (n === 7) return "flower";
+    if (n === 8) return "house";
+    if (n === 9) return "tree";
+    if (n === 10) return "heart";
+    // After level 10: every 6th level is a full dense grid; all others rotate through 12 shapes
+    if (n % 6 === 0) return null;
+    const shapes = CFG.SHAPES;
+    return shapes[(n - 2) % shapes.length];
   }
 
   function cellKey(x, y) {
@@ -265,8 +345,40 @@
     }
   }
 
-  // Try to grow one valid bendy arrow backward from head (hx, hy) facing dir
-  function growArrowFrom(hx, hy, dir, cols, rows, mask, occupied, desiredLen, bendChance, maxBends, rng) {
+  function countBends(arrows) {
+    let total = 0;
+    for (let i = 0; i < arrows.length; i++) {
+      const p = arrows[i].path;
+      for (let k = 2; k < p.length; k++) {
+        if (p[k - 1].x - p[k - 2].x !== p[k].x - p[k - 1].x || p[k - 1].y - p[k - 2].y !== p[k].y - p[k - 1].y) {
+          total += 1;
+        }
+      }
+    }
+    return total;
+  }
+
+  // Score how valuable a cell is for trapping earlier arrows (huge bonus for trapping a currently-free arrow!)
+  function cellTrapScore(tk, arrowRayMap, blockedByCount, trappedSet) {
+    const owners = arrowRayMap ? arrowRayMap.get(tk) : null;
+    if (!owners || owners.length === 0) return 0;
+    let score = 0;
+    for (let i = 0; i < owners.length; i++) {
+      const id = owners[i];
+      if (trappedSet && trappedSet.has(id)) {
+        score += 0.35;
+      } else if (blockedByCount[id] === 0) {
+        score += 7.5; // Immediately traps a currently-FREE arrow!
+      } else {
+        score += 1.4; // Adds another layer to the blocking chain
+      }
+    }
+    return score;
+  }
+
+  // Try to grow one valid bendy arrow backward from head (hx, hy) facing dir,
+  // actively weaving across cells inside arrowRayMap to create multi-layer blocking chains.
+  function growArrowFrom(hx, hy, dir, cols, rows, mask, occupied, arrowRayMap, blockedByCount, desiredLen, bendChance, maxBends, rng) {
     // 1. Verify exit ray from head to edge is completely clear of occupied cells
     const raySet = new Set();
     let rx = hx + dir.dx;
@@ -292,6 +404,16 @@
       { x: nx, y: ny },
     ];
     const selfSet = new Set([cellKey(hx, hy), nk]);
+    // Track which previously-free arrows this arrow already traps so it hunts NEW ones!
+    const trappedSet = new Set();
+    const recordTrapped = (tk) => {
+      const owners = arrowRayMap ? arrowRayMap.get(tk) : null;
+      if (!owners) return;
+      for (let i = 0; i < owners.length; i++) trappedSet.add(owners[i]);
+    };
+    recordTrapped(cellKey(hx, hy));
+    recordTrapped(nk);
+
     let curX = nx;
     let curY = ny;
     let curDx = -dir.dx;
@@ -304,24 +426,18 @@
       const turnB = { dx: curDy, dy: -curDx, isBend: true };
 
       const wantsBend = bends < maxBends && rng() < bendChance;
-      const candidates = [];
+      const options = [];
       if (wantsBend) {
-        if (rng() < 0.5) {
-          candidates.push(turnA, turnB, straight);
-        } else {
-          candidates.push(turnB, turnA, straight);
-        }
+        options.push(turnA, turnB, straight);
       } else {
-        candidates.push(straight);
-        if (bends < maxBends) {
-          if (rng() < 0.5) candidates.push(turnA, turnB);
-          else candidates.push(turnB, turnA);
-        }
+        options.push(straight);
+        if (bends < maxBends) options.push(turnA, turnB);
       }
 
-      let moved = false;
-      for (let i = 0; i < candidates.length; i++) {
-        const c = candidates[i];
+      // Score valid steps: strongly prefer trapping unblocked earlier arrows + bending smoothly
+      const scored = [];
+      for (let i = 0; i < options.length; i++) {
+        const c = options[i];
         const tx = curX + c.dx;
         const ty = curY + c.dy;
         if (!inBounds(tx, ty, cols, rows)) continue;
@@ -329,22 +445,38 @@
         const tk = cellKey(tx, ty);
         if (occupied.has(tk) || selfSet.has(tk) || raySet.has(tk)) continue;
 
-        curX = tx;
-        curY = ty;
-        curDx = c.dx;
-        curDy = c.dy;
-        if (c.isBend) bends += 1;
-        revPath.push({ x: tx, y: ty });
-        selfSet.add(tk);
-        moved = true;
-        break;
+        const trapScore = cellTrapScore(tk, arrowRayMap, blockedByCount, trappedSet);
+        const bendBonus = c.isBend && wantsBend ? 2.6 : (c.isBend && bends < maxBends ? 0.8 : 0);
+        // Slightly prefer keeping arrows curled compactly near the board center/neighbors
+        let adjOcc = 0;
+        for (let d = 0; d < DIRS.length; d++) {
+          if (occupied.has(cellKey(tx + DIRS[d].dx, ty + DIRS[d].dy))) adjOcc += 1;
+        }
+        scored.push({
+          c,
+          tx,
+          ty,
+          tk,
+          s: trapScore + bendBonus + adjOcc * 0.35 + rng() * 1.2,
+        });
       }
-      if (!moved) break;
+      if (scored.length === 0) break;
+      scored.sort((a, b) => b.s - a.s);
+
+      const pick = scored[0];
+      curX = pick.tx;
+      curY = pick.ty;
+      curDx = pick.c.dx;
+      curDy = pick.c.dy;
+      if (pick.c.isBend) bends += 1;
+      revPath.push({ x: pick.tx, y: pick.ty });
+      selfSet.add(pick.tk);
+      recordTrapped(pick.tk);
     }
 
     if (revPath.length < 2) return null;
     revPath.reverse();
-    return { path: revPath, dir: { name: dir.name, dx: dir.dx, dy: dir.dy } };
+    return { path: revPath, dir: { name: dir.name, dx: dir.dx, dy: dir.dy }, raySet, bends };
   }
 
   function generateFromSpec(spec, seed, shape) {
@@ -359,8 +491,9 @@
       }
     }
 
+    // Keep density around ~0.26 on shaped boards so arrows stay long, bendy, and interlocking
     const effectiveMaxArrows = shape
-      ? Math.max(6, Math.min(maxArrows, Math.floor(activeCells.length * 0.42)))
+      ? Math.max(5, Math.min(maxArrows, Math.floor(activeCells.length * 0.26)))
       : maxArrows;
     const effectiveMinArrows = Math.min(minArrows, effectiveMaxArrows);
 
@@ -368,23 +501,26 @@
       Math.floor(rng() * Math.max(1, effectiveMaxArrows - effectiveMinArrows + 1));
 
     let bestArrows = [];
+    let bestPuzzleScore = -Infinity;
 
-    // Try up to 5 fast attempts if a seed packs slightly shy of minArrows
-    for (let attempt = 0; attempt < 5; attempt++) {
+    // Run up to 6 fast attempts and pick the most tangled, solvable puzzle!
+    for (let attempt = 0; attempt < 6; attempt++) {
       const aRng = attempt === 0 ? rng : mulberry32(seed + attempt * 7919);
       const occupied = new Set();
+      // Maps cellKey -> array of arrow indices whose exit ray passes through that cell
+      const arrowRayMap = new Map();
+      // Number of later arrows blocking each arrow index (0 = currently FREE!)
+      const blockedByCount = [];
       const arrows = [];
 
-      // Progressively prefer slightly tighter/shorter arrows on retry attempts
-      const lenTrim = attempt >= 2 ? 1 : 0;
-
-      const maxIterations = targetArrows * 3 + 12;
+      const maxIterations = targetArrows * 3 + 16;
       for (let step = 0; step < maxIterations && arrows.length < targetArrows; step++) {
         const freeHeads = [];
         for (let i = 0; i < activeCells.length; i++) {
           const c = activeCells[i];
           const ck = cellKey(c.x, c.y);
           if (occupied.has(ck)) continue;
+          const headTrap = cellTrapScore(ck, arrowRayMap, blockedByCount, null);
           for (let d = 0; d < DIRS.length; d++) {
             const dir = DIRS[d];
             const bx = c.x - dir.dx;
@@ -406,28 +542,35 @@
               ry += dir.dy;
             }
             if (clear) {
-              freeHeads.push({ x: c.x, y: c.y, dir, dist });
+              const neckTrap = cellTrapScore(cellKey(bx, by), arrowRayMap, blockedByCount, null);
+              freeHeads.push({ x: c.x, y: c.y, dir, dist, trap: headTrap + neckTrap * 0.7 });
             }
           }
         }
 
         if (freeHeads.length === 0) break;
 
-        // Prefer shorter exit rays (high packing density + natural outer layering)
-        // with playful randomness so arrows bend and interlock naturally.
-        const distWeight = attempt === 0 ? -0.55 : -0.85;
+        // First ~25%: favor longer interior exit rays so later snaking arrows can trap them!
+        // Remaining 75%: aggressively pick heads & necks that trap currently-FREE earlier arrows!
+        const fillRatio = occupied.size / Math.max(1, activeCells.length);
+        const distWeight = fillRatio < 0.25 ? 0.75 : 0.12;
         for (let i = 0; i < freeHeads.length; i++) {
           const h = freeHeads[i];
-          h.score = h.dist * distWeight + aRng() * (attempt === 0 ? 3.2 : 2.1);
+          h.score = h.trap * 1.35 + h.dist * distWeight + aRng() * 2.2;
         }
         freeHeads.sort((a, b) => b.score - a.score);
 
+        // Allow full winding length for most arrows; trim gently only when space gets tight
         const remainingSlots = Math.max(1, targetArrows - arrows.length);
         const remainingCells = activeCells.length - occupied.size;
         const idealAvg = remainingCells / remainingSlots;
-        const capLen = attempt >= 3 ? Math.max(2, Math.floor(idealAvg)) : maxLen;
-        let dynMaxLen = Math.max(2, Math.min(capLen, Math.round(idealAvg + 0.35) - lenTrim));
-        let dynMinLen = Math.max(2, Math.min(dynMaxLen, minLen - (idealAvg < 3.4 ? 1 : 0) - lenTrim));
+        const isTight = idealAvg < 3.6 || fillRatio > 0.68;
+        const dynMaxLen = isTight
+          ? Math.max(3, Math.min(maxLen, Math.round(idealAvg + 1.1)))
+          : maxLen;
+        const dynMinLen = isTight
+          ? Math.max(2, Math.min(dynMaxLen, minLen - 1))
+          : Math.min(dynMaxLen, minLen);
 
         let placed = null;
         const tryCount = Math.min(freeHeads.length, 16);
@@ -442,6 +585,8 @@
             rows,
             mask,
             occupied,
+            arrowRayMap,
+            blockedByCount,
             desiredLen,
             bendChance,
             maxBends,
@@ -454,23 +599,62 @@
         }
 
         if (!placed) break;
+        const arrowIdx = arrows.length;
         const arrow = {
-          id: arrows.length + 1,
+          id: arrowIdx + 1,
           path: placed.path,
           dir: placed.dir,
           color: "#00D4FF",
           colorIndex: 0,
           removed: false,
         };
-        arrow.path.forEach((p) => occupied.add(cellKey(p.x, p.y)));
+        // Mark which earlier arrows this new arrow traps (for fast O(len) tracking)
+        const newlyBlocked = new Set();
+        arrow.path.forEach((p) => {
+          const pk = cellKey(p.x, p.y);
+          occupied.add(pk);
+          const owners = arrowRayMap.get(pk);
+          if (owners) {
+            for (let oi = 0; oi < owners.length; oi++) newlyBlocked.add(owners[oi]);
+          }
+        });
+        newlyBlocked.forEach((ownerIdx) => {
+          blockedByCount[ownerIdx] += 1;
+        });
+
+        // Record this arrow's exit ray so later arrows try to weave across & trap it
+        blockedByCount.push(0);
+        placed.raySet.forEach((rk) => {
+          let list = arrowRayMap.get(rk);
+          if (!list) {
+            list = [];
+            arrowRayMap.set(rk, list);
+          }
+          list.push(arrowIdx);
+        });
         arrows.push(arrow);
       }
 
-      if (arrows.length > bestArrows.length) {
-        bestArrows = arrows;
-      }
-      if (arrows.length >= effectiveMinArrows) {
-        break;
+      if (arrows.length > 0) {
+        let freeNow = 0;
+        for (let bi = 0; bi < blockedByCount.length; bi++) {
+          if (blockedByCount[bi] === 0) freeNow += 1;
+        }
+        const freeRatio = freeNow / arrows.length;
+        const bends = countBends(arrows);
+        const avgBends = bends / arrows.length;
+        const fillPct = occupied.size / Math.max(1, activeCells.length);
+        const meetsMin = arrows.length >= effectiveMinArrows ? 100 : 0;
+        // Strongly reward meeting arrow count, FEWER free arrows at start, MORE bends, and dense packing!
+        const puzzleScore = meetsMin + arrows.length * 1.1 - freeRatio * 120 + avgBends * 28 + fillPct * 35;
+        if (puzzleScore > bestPuzzleScore) {
+          bestPuzzleScore = puzzleScore;
+          bestArrows = arrows;
+        }
+        // Fast early exit when we already got a deeply tangled board
+        if (meetsMin > 0 && freeRatio <= 0.22 && avgBends >= 1.25 && fillPct >= 0.72) {
+          break;
+        }
       }
     }
 
@@ -543,8 +727,7 @@
       maxBends: tier.maxBends,
     };
 
-    const isShaped = lvlNum % 10 === 0;
-    const shape = isShaped ? CFG.SHAPES[(Math.floor(lvlNum / 10) - 1) % CFG.SHAPES.length] : null;
+    const shape = getLevelShape(lvlNum);
     const seed = lvlNum * 2654435761 + 1013904223;
 
     const level = generateFromSpec(spec, seed, shape);
@@ -555,7 +738,8 @@
 
   function generateTimeRushLevel(boardIndex) {
     const seed = 900001 + boardIndex * 104729 + Math.floor(Date.now() / 60000) * 131;
-    const level = generateFromSpec(CFG.TIME_RUSH_TIER, seed, null);
+    const shape = CFG.SHAPES[boardIndex % CFG.SHAPES.length];
+    const level = generateFromSpec(CFG.TIME_RUSH_TIER, seed, shape);
     level.levelNumber = boardIndex + 1;
     level.mode = "rush";
     return level;
@@ -575,6 +759,7 @@
     generateLevel,
     generateTimeRushLevel,
     generateZenLevel,
+    getLevelShape,
     solveLevel,
     getBlocker,
     canArrowEscape,

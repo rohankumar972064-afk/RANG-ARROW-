@@ -205,12 +205,12 @@
     const skin = getSkinColors(baseColor, skinId);
     const isBlocked = Boolean(o.blockedFlash);
     const mainColor = isBlocked ? CFG.COLORS.blockedFlash : skin.body;
-    const headLen = thickness * 1.18;
-    const headW = thickness * 1.48;
+    const headLen = thickness * 1.42;
+    const headW = thickness * 1.80;
 
     // Trim body slightly before head tip so arrowhead sits cleanly out front
     const totalLen = polylineLength(pts);
-    const bodyEnd = Math.max(0.05, totalLen - thickness * 0.28);
+    const bodyEnd = Math.max(0.05, totalLen - thickness * 0.34);
     const bodyPts = slicePolyline(pts, 0, bodyEnd);
     const tip = pts[pts.length - 1];
 
@@ -343,7 +343,7 @@
     ctx.clearRect(0, 0, w, h);
 
     const skinObj = CFG.SKINS.find((s) => s.id === skinId) || CFG.SKINS[0];
-    const t = Math.max(8, Math.min(12, h * 0.18));
+    const t = Math.max(5.5, Math.min(8.5, h * 0.13));
 
     const pts1 = [
       { x: w * 0.14, y: h * 0.72 },
@@ -764,8 +764,52 @@
         : CFG.COLORS.boardBorder;
       ctx.stroke();
 
-      // Dot grid (only active mask cells on shaped boards)
+      // Shaped board glowing silhouette tiles + perimeter outline so heart/star/crown/etc. pop unmistakably
       if (this.level) {
+        if (this.level.shape && this.level.mask) {
+          const meta = (CFG.SHAPE_META && CFG.SHAPE_META[this.level.shape]) || { tint: "#FF4D9D" };
+          const cs = this.cellSize;
+          ctx.save();
+          // 1. Soft filled cells forming the exact shape silhouette
+          ctx.fillStyle = rgba(meta.tint, 0.16);
+          for (let gy = 0; gy < this.level.rows; gy++) {
+            for (let gx = 0; gx < this.level.cols; gx++) {
+              if (!this.level.mask[gy] || !this.level.mask[gy][gx]) continue;
+              const px = this.originX + gx * cs + 1;
+              const py = this.originY + gy * cs + 1;
+              ctx.beginPath();
+              ctx.roundRect(px, py, cs - 2, cs - 2, Math.max(4, cs * 0.22));
+              ctx.fill();
+            }
+          }
+          // 2. Crisp glowing perimeter border around the outer edge of the shape
+          ctx.strokeStyle = rgba(meta.tint, 0.56);
+          ctx.lineWidth = Math.max(2, cs * 0.065);
+          ctx.lineCap = "round";
+          ctx.shadowColor = rgba(meta.tint, 0.65);
+          ctx.shadowBlur = 8;
+          ctx.beginPath();
+          for (let gy = 0; gy < this.level.rows; gy++) {
+            for (let gx = 0; gx < this.level.cols; gx++) {
+              if (!this.level.mask[gy] || !this.level.mask[gy][gx]) continue;
+              const x0 = this.originX + gx * cs;
+              const y0 = this.originY + gy * cs;
+              const x1 = x0 + cs;
+              const y1 = y0 + cs;
+              const has = (tx, ty) =>
+                ty >= 0 && ty < this.level.rows && tx >= 0 && tx < this.level.cols &&
+                this.level.mask[ty] && this.level.mask[ty][tx];
+              if (!has(gx, gy - 1)) { ctx.moveTo(x0, y0); ctx.lineTo(x1, y0); }
+              if (!has(gx, gy + 1)) { ctx.moveTo(x0, y1); ctx.lineTo(x1, y1); }
+              if (!has(gx - 1, gy)) { ctx.moveTo(x0, y0); ctx.lineTo(x0, y1); }
+              if (!has(gx + 1, gy)) { ctx.moveTo(x1, y0); ctx.lineTo(x1, y1); }
+            }
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Dot grid (only active mask cells on shaped boards)
         const dotR = Math.max(1.8, this.cellSize * 0.085);
         for (let gy = 0; gy < this.level.rows; gy++) {
           for (let gx = 0; gx < this.level.cols; gx++) {
@@ -786,7 +830,7 @@
     drawArrow(ctx, arrow) {
       if (arrow.removed) return;
       const basePts = this.arrowToPixels(arrow);
-      const thickness = Math.max(8, Math.min(26, this.cellSize * 0.48));
+      const thickness = Math.max(5, Math.min(15, this.cellSize * 0.30));
       const headAngle = Math.atan2(arrow.dir.dy, arrow.dir.dx);
 
       if (arrow.animState === "exploding") {
